@@ -1,6 +1,7 @@
 {
   "domain": "conso_enedis",
   "name": "Conso Enedis",
+  "categories": ["energy.meters_monitoring"],
   "codeowners": ["@frederic76430"],
   "config_flow": true,
   "dependencies": ["recorder"],
