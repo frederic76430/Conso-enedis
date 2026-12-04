@@ -18,6 +18,9 @@ from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectSelector,
     SelectSelectorConfig,
     TextSelector,
@@ -36,6 +39,8 @@ from .api import (
 )
 from .const import (
     CONF_PLAGES_HC,
+    CONF_PRIX_HC,
+    CONF_PRIX_HP,
     CONF_PRM,
     CONF_PRODUCTION,
     CONF_STATISTIQUES,
@@ -46,6 +51,9 @@ from .donnees import parse_plages
 
 _LOGGER = logging.getLogger(__name__)
 
+_PRIX = NumberSelector(
+    NumberSelectorConfig(min=0, max=5, step="any", mode=NumberSelectorMode.BOX, unit_of_measurement="€/kWh")
+)
 _JETON = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD, multiline=False))
 
 
@@ -173,6 +181,8 @@ class ConsoEnedisOptionsFlow(OptionsFlow):
                         CONF_PRODUCTION: user_input[CONF_PRODUCTION],
                         CONF_PLAGES_HC: plages,
                         CONF_STATISTIQUES: user_input.get(CONF_STATISTIQUES, False),
+                        CONF_PRIX_HP: float(user_input.get(CONF_PRIX_HP) or 0),
+                        CONF_PRIX_HC: float(user_input.get(CONF_PRIX_HC) or 0),
                     }
                 )
         options = {**self.config_entry.options, **(user_input or {})}
@@ -185,6 +195,12 @@ class ConsoEnedisOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_PLAGES_HC, description={"suggested_value": options.get(CONF_PLAGES_HC, "")}
                 ): TextSelector(),
+                vol.Optional(
+                    CONF_PRIX_HP, description={"suggested_value": options.get(CONF_PRIX_HP) or None}
+                ): _PRIX,
+                vol.Optional(
+                    CONF_PRIX_HC, description={"suggested_value": options.get(CONF_PRIX_HC) or None}
+                ): _PRIX,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

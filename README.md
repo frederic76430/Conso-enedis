@@ -45,8 +45,26 @@ aux particuliers. C'est la même passerelle que l'add-on
 
 1. Cochez **Statistiques du tableau Énergie** dans les options.
 2. Vérifiez le lendemain que le tableau Énergie a bien la journée de la veille.
-3. Arrêtez puis désinstallez l'add-on ha-linky. Les coûts (`linky:<PRM>_cost`) ne sont pas
-   repris : configurez plutôt un prix dans le tableau Énergie.
+3. Arrêtez puis désinstallez l'add-on ha-linky.
+
+## Coût dans le tableau Énergie
+
+Home Assistant ne permet pas de mettre un prix fixe ou une entité de prix sur une
+statistique externe comme `linky:<PRM>` : seules « Ne pas suivre les coûts » et « Utiliser
+une entité de suivi des coûts totaux » sont proposées. L'intégration écrit donc elle-même
+cette statistique de coût, comme ha-linky :
+
+1. Dans les options, cochez **Statistiques du tableau Énergie** et renseignez le **prix du kWh
+   heures pleines** (ou base) et, si vous avez des heures creuses, le **prix heures creuses**.
+2. Le lendemain, dans **Paramètres → Tableaux de bord → Énergie**, modifiez la consommation
+   réseau `linky:<PRM>`, choisissez **Utiliser une entité de suivi des coûts totaux** et
+   sélectionnez **Linky coût <PRM>** (`linky:<PRM>_cost`).
+
+Chaque demi-heure de la courbe de charge est comptée au prix HP ou HC selon les plages
+d'heures creuses. Si ha-linky écrivait déjà `linky:<PRM>_cost`, la suite reprend là où il
+s'est arrêté ; sinon les 30 derniers jours sont calculés. Un changement de prix ne vaut que
+pour les heures écrites ensuite (l'historique garde l'ancien prix, ce qui est voulu).
+Le prix ne comprend pas l'abonnement.
 
 Tant que les deux tournent, ils ne se gênent pas : ha-linky ne relit Enedis que si ses
 statistiques ont plus de 2 jours de retard, ce qui n'arrive plus.

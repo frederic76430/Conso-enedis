@@ -39,11 +39,13 @@
     "step": {
       "init": {
         "title": "Options",
-        "description": "Off-peak ranges split the half-hourly load curve into peak / off-peak. Example: 22:00-06:00 or 01:30-07:30; 12:30-14:30. Leave empty if you have no off-peak hours. Statistics: writes linky:PRM and linky_prod:PRM hourly like ha-linky, continuing where it stopped. Stop ha-linky before enabling.",
+        "description": "Off-peak ranges split the half-hourly load curve into peak / off-peak. Example: 22:00-06:00 or 01:30-07:30; 12:30-14:30. Leave empty if you have no off-peak hours. Statistics: writes linky:PRM and linky_prod:PRM hourly like ha-linky, continuing where it stopped. Stop ha-linky before enabling. Prices: with statistics enabled and a peak price set, the cost linky:PRM_cost is also written (in €, hour by hour, peak or off-peak price according to the ranges); pick it in the Energy dashboard with “Use an entity tracking the total costs”. Without off-peak ranges only the peak price is used. A price change only applies to hours written afterwards.",
         "data": {
           "production": "I export to the grid (solar panels)",
           "plages_hc": "Off-peak ranges",
-          "statistiques": "Energy dashboard statistics (replaces ha-linky)"
+          "statistiques": "Energy dashboard statistics (replaces ha-linky)",
+          "prix_hp": "Peak (or base) price per kWh, incl. tax",
+          "prix_hc": "Off-peak price per kWh, incl. tax"
         }
       }
     },

@@ -90,3 +90,55 @@ async def test_a_jour_aucun_appel_de_courbe(hass, paris):
     with patch("custom_components.conso_enedis.api.ConsoApiClient.async_get", new_callable=AsyncMock, side_effect=faux.appel):
         await installer(hass, entree({CONF_PRODUCTION: False, CONF_PLAGES_HC: "", CONF_STATISTIQUES: True}), faux)
     assert not [a for a in faux.appels if a[0].startswith("courbe")]
+
+
+async def test_cout_hp_hc(hass, paris):
+    from custom_components.conso_enedis.const import CONF_PRIX_HC, CONF_PRIX_HP
+
+    faux = FauxEnedis(date(2026, 11, 9))
+    options = {CONF_PRODUCTION: False, CONF_PLAGES_HC: "22:00-06:00", CONF_STATISTIQUES: True,
+               CONF_PRIX_HP: 0.2, CONF_PRIX_HC: 0.1}
+    await installer(hass, entree(options), faux)
+    await async_wait_recording_done(hass)
+
+    debut = dt_util.parse_datetime("2026-11-08 23:00:00+00:00")  # 9 novembre minuit, heure de Paris
+    cout = await lire(hass, f"linky:{PRM}_cost", debut)
+    assert len(cout) == 24
+    par_heure_locale = {dt_util.as_local(dt_util.utc_from_timestamp(c["start"])).hour: c["state"] for c in cout}
+    # 1000 Wh par heure : 0,10 € en heures creuses (22 h - 6 h), 0,20 € en heures pleines
+    assert par_heure_locale[3] == pytest.approx(0.1)
+    assert par_heure_locale[12] == pytest.approx(0.2)
+    assert par_heure_locale[22] == pytest.approx(0.1)
+    assert cout[-1]["sum"] - cout[0]["sum"] + cout[0]["state"] == pytest.approx(8 * 0.1 + 16 * 0.2)
+    # Même période que l'énergie : premier import sur 30 jours
+    conso = await lire(hass, f"linky:{PRM}", dt_util.parse_datetime("2026-10-01 00:00:00+00:00"))
+    tout = await lire(hass, f"linky:{PRM}_cost", dt_util.parse_datetime("2026-10-01 00:00:00+00:00"))
+    assert len(tout) == len(conso)
+
+
+async def test_cout_reprise_apres_ha_linky(hass, paris):
+    from custom_components.conso_enedis.const import CONF_PRIX_HP
+    from custom_components.conso_enedis.statistiques import metadata_cout
+
+    fin = dt_util.parse_datetime("2026-11-08 22:00:00+00:00")
+    async_add_external_statistics(hass, metadata(PRM, False), [StatisticData(start=fin, state=900.0, sum=5_000_000.0)])
+    async_add_external_statistics(hass, metadata_cout(PRM), [StatisticData(start=fin, state=0.2, sum=1000.0)])
+    await async_wait_recording_done(hass)
+
+    faux = FauxEnedis(date(2026, 11, 9))
+    options = {CONF_PRODUCTION: False, CONF_PLAGES_HC: "", CONF_STATISTIQUES: True, CONF_PRIX_HP: 0.25}
+    await installer(hass, entree(options), faux)
+    await async_wait_recording_done(hass)
+
+    # Une seule courbe lue pour l'énergie et le coût
+    assert len([a for a in faux.appels if a[0] == "courbe_de_charge_consommation"]) == 1
+    cout = await lire(hass, f"linky:{PRM}_cost", fin)
+    assert len(cout) == 25
+    assert cout[-1]["sum"] == pytest.approx(1000 + 24 * 0.25)
+
+
+async def test_sans_prix_pas_de_cout(hass, paris):
+    faux = FauxEnedis(date(2026, 11, 9))
+    await installer(hass, entree({CONF_PRODUCTION: False, CONF_PLAGES_HC: "", CONF_STATISTIQUES: True}), faux)
+    await async_wait_recording_done(hass)
+    assert await lire(hass, f"linky:{PRM}_cost", dt_util.parse_datetime("2026-10-01 00:00:00+00:00")) == []

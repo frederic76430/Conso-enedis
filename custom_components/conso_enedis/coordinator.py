@@ -25,6 +25,8 @@ from .api import (
 )
 from .const import (
     CONF_PLAGES_HC,
+    CONF_PRIX_HC,
+    CONF_PRIX_HP,
     CONF_PRODUCTION,
     CONF_STATISTIQUES,
     DOMAIN,
@@ -42,7 +44,7 @@ from .donnees import (
     quotidien_kwh,
     tranches,
 )
-from .statistiques import async_derniere, async_mettre_a_jour, statistic_id
+from .statistiques import async_derniere, async_mettre_a_jour, statistic_id, statistic_id_cout
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -68,8 +70,9 @@ class ConsoEnedisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.client = client
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
         self._charge = False
-        # Statistiques Énergie : dernier jour complet enregistré, par sens (False = conso, True = injection)
-        self._stats_jusqua: dict[bool, date | None] = {}
+        # Statistiques Énergie : dernier jour complet enregistré, par statistique
+        # (False = conso, True = injection, "cout" = coût de la consommation)
+        self._stats_jusqua: dict[bool | str, date | None] = {}
         # Courbes déjà lues pendant cette relecture : {ressource: {jour: [points]}}
         self._courbes: dict[str, dict[date, list]] = {}
 
@@ -82,10 +85,29 @@ class ConsoEnedisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def statistiques(self) -> bool:
         return bool(self.config_entry.options.get(CONF_STATISTIQUES, False))
 
-    def _sens_stats(self) -> list[bool]:
+    def _sens_stats(self) -> list[bool | str]:
         if not self.statistiques:
             return []
-        return [False, True] if self.production else [False]
+        sens: list[bool | str] = [False, True] if self.production else [False]
+        if self.cout:
+            sens.append("cout")
+        return sens
+
+    @property
+    def cout(self) -> tuple[list, float, float] | None:
+        """(plages HC, prix HP, prix HC) si un prix est renseigné, sinon None (pas de coût)."""
+        try:
+            prix_hp = float(self.config_entry.options.get(CONF_PRIX_HP) or 0)
+            prix_hc = float(self.config_entry.options.get(CONF_PRIX_HC) or 0)
+        except (TypeError, ValueError):
+            return None
+        if prix_hp <= 0:
+            return None
+        # Sans plages ou sans prix HC : tout au prix HP (tarif base)
+        return (self.plages_hc, prix_hp, prix_hc if prix_hc > 0 and self.plages_hc else prix_hp)
+
+    def _sid(self, sens: bool | str) -> str:
+        return statistic_id_cout(self.client.prm) if sens == "cout" else statistic_id(self.client.prm, sens)
 
     @property
     def plages_hc(self) -> list:
@@ -162,7 +184,7 @@ class ConsoEnedisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Où en sont les statistiques Énergie (lu dans la base, sans appel à Enedis)
         for sens in self._sens_stats():
             if sens not in self._stats_jusqua:
-                derniere, _somme = await async_derniere(self.hass, statistic_id(self.client.prm, sens))
+                derniere, _somme = await async_derniere(self.hass, self._sid(sens))
                 self._stats_jusqua[sens] = (
                     None if derniere is None
                     else derniere.date() if derniere.hour == 23 else derniere.date() - timedelta(days=1)
@@ -179,11 +201,12 @@ class ConsoEnedisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 jusqua = await async_mettre_a_jour(
                     self.hass,
                     self.client.prm,
-                    sens,
+                    sens is True,
                     aujourdhui,
-                    lambda d1, d2, s=sens: self._async_courbe(COURBE_PROD if s else COURBE_CONSO, d1, d2),
+                    lambda d1, d2, s=sens: self._async_courbe(COURBE_PROD if s is True else COURBE_CONSO, d1, d2),
                     TRANCHES_MAX,
                     JOURS_PAR_COURBE,
+                    self.cout if sens == "cout" else None,
                 )
                 if jusqua is not None:
                     self._stats_jusqua[sens] = jusqua
