@@ -1,6 +1,7 @@
 {
   "domain": "conso_enedis",
   "name": "Conso Enedis",
+  "categories": ["energy.meters_monitoring"],
   "codeowners": ["@frederic76430"],
   "config_flow": true,
   "dependencies": ["recorder"],
@@ -9,5 +10,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/frederic76430/conso-enedis/issues",
   "requirements": [],
-  "version": "0.2.2"
+  "version": "0.2.3"
 }

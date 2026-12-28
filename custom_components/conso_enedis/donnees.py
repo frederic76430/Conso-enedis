@@ -129,14 +129,53 @@ def en_heures_creuses(moment: datetime, plages: list[tuple[time, time]]) -> bool
     return False
 
 
+def _bascule(debut: datetime, minutes: int, plages: list[tuple[time, time]]) -> list[int]:
+    """Minutes (depuis « debut ») où l'on change de période HP / HC à l'intérieur de l'intervalle."""
+    etats = [en_heures_creuses(debut + timedelta(minutes=n), plages) for n in range(minutes)]
+    return [n for n in range(1, minutes) if etats[n] != etats[n - 1]]
+
+
+def parts_creuses(
+    points: list[tuple[datetime, float, int]], plages: list[tuple[time, time]]
+) -> list[float]:
+    """Part (0 à 1) de chaque intervalle de la courbe à compter en heures creuses.
+
+    Un intervalle à cheval sur un changement (ex. 20:30-21:00 avec des heures creuses à 20:36) est
+    partagé. Enedis ne donne qu'un total par intervalle : la puissance avant le changement est supposée
+    proche de celle de l'intervalle précédent, celle d'après proche de l'intervalle suivant (une batterie
+    ou un chauffe-eau démarre souvent au changement). Sans voisins, partage selon la durée.
+    """
+    watts = {debut: wh * 60 / minutes for debut, wh, minutes in points if minutes > 0}
+    parts: list[float] = []
+    for debut, _wh, minutes in points:
+        creuse = en_heures_creuses(debut, plages)
+        coupes = _bascule(debut, minutes, plages)
+        if not coupes:
+            parts.append(1.0 if creuse else 0.0)
+            continue
+        if len(coupes) > 1:
+            n_hc = sum(en_heures_creuses(debut + timedelta(minutes=n), plages) for n in range(minutes))
+            parts.append(n_hc / minutes)
+            continue
+        avant, apres = coupes[0], minutes - coupes[0]
+        p_avant = watts.get(debut - timedelta(minutes=minutes))
+        p_apres = watts.get(debut + timedelta(minutes=minutes))
+        if p_avant is None or p_apres is None or p_avant * avant + p_apres * apres <= 0:
+            p_avant = p_apres = 1.0
+        part_avant = p_avant * avant / (p_avant * avant + p_apres * apres)
+        parts.append(part_avant if creuse else 1 - part_avant)
+    return parts
+
+
 def hp_hc_par_jour(
     points: list[tuple[datetime, float, int]], plages: list[tuple[time, time]]
 ) -> dict[date, dict[str, float]]:
     """{jour: {"hp": kWh, "hc": kWh, "minutes": couverture}} à partir d'une courbe de charge."""
     resultat: dict[date, dict[str, float]] = {}
-    for debut, wh, minutes in points:
+    for (debut, wh, minutes), part_hc in zip(points, parts_creuses(points, plages), strict=True):
         jour = resultat.setdefault(debut.date(), {"hp": 0.0, "hc": 0.0, "minutes": 0})
-        jour["hc" if en_heures_creuses(debut, plages) else "hp"] += wh / 1000
+        jour["hc"] += wh / 1000 * part_hc
+        jour["hp"] += wh / 1000 * (1 - part_hc)
         jour["minutes"] += minutes
     return resultat
 

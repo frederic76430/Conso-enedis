@@ -116,6 +116,17 @@ async def test_cout_hp_hc(hass, paris):
     assert len(tout) == len(conso)
 
 
+def test_cout_demi_heure_a_cheval():
+    from custom_components.conso_enedis.donnees import parse_plages
+    from custom_components.conso_enedis.statistiques import cout_par_heure
+
+    points = [(datetime(2026, 12, 27, 20, 0), 200.0, 30), (datetime(2026, 12, 27, 20, 30), 1000.0, 30),
+              (datetime(2026, 12, 27, 21, 0), 1200.0, 30)]
+    # 20:30-21:00 : 6 min à 400 W puis 24 min à 2400 W = 40 Wh en HP, 960 Wh en HC
+    heures = cout_par_heure(points, None, parse_plages("20:36-04:36"), 0.2, 0.1)
+    assert heures[0][1] == pytest.approx(0.24 * 0.2 + 0.96 * 0.1, abs=1e-5)
+
+
 async def test_cout_reprise_apres_ha_linky(hass, paris):
     from custom_components.conso_enedis.const import CONF_PRIX_HP
     from custom_components.conso_enedis.statistiques import metadata_cout

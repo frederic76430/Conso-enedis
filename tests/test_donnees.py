@@ -88,6 +88,42 @@ def test_repartition_hp_hc_journee_complete():
     assert not journee_complete({"minutes": 600})
 
 
+def _journee(watts):
+    """48 demi-heures, puissance moyenne donnée par watts(minute du jour), calculée minute par minute."""
+    points = []
+    for n in range(48):
+        wh = sum(watts(n * 30 + i) for i in range(30)) / 60
+        points.append((datetime(2026, 12, 27, n // 2, n % 2 * 30), wh, 30))
+    return points
+
+
+def test_changement_au_milieu_d_une_demi_heure():
+    plages = parse_plages("20:36-04:36")
+    # 400 W dans la maison, batterie et chauffe-eau (+2000 W) pendant toutes les heures creuses
+    creux = lambda m: m >= 20 * 60 + 36 or m < 4 * 60 + 36
+    jour = hp_hc_par_jour(_journee(lambda m: 2400 if creux(m) else 400), plages)[date(2026, 12, 27)]
+    assert jour["hc"] == pytest.approx(8 * 2.4)
+    assert jour["hp"] == pytest.approx(16 * 0.4)
+    assert journee_complete(jour)
+
+
+def test_changement_puissance_constante_et_nulle():
+    plages = parse_plages("20:36-04:36")
+    jour = hp_hc_par_jour(_journee(lambda m: 1000), plages)[date(2026, 12, 27)]
+    assert (jour["hc"], jour["hp"]) == (pytest.approx(8.0), pytest.approx(16.0))
+    jour = hp_hc_par_jour(_journee(lambda m: 0), plages)[date(2026, 12, 27)]
+    assert (jour["hc"], jour["hp"]) == (0, 0)
+
+
+def test_changement_sans_voisins_partage_selon_la_duree():
+    plages = parse_plages("20:36-04:36")
+    jour = hp_hc_par_jour([(datetime(2026, 12, 27, 20, 30), 1000.0, 30)], plages)[date(2026, 12, 27)]
+    assert (jour["hp"], jour["hc"]) == (pytest.approx(0.2), pytest.approx(0.8))
+    # deux changements dans la même demi-heure
+    jour = hp_hc_par_jour([(datetime(2026, 12, 27, 12, 0), 300.0, 30)], parse_plages("12:05-12:20"))[date(2026, 12, 27)]
+    assert jour["hc"] == pytest.approx(0.15)
+
+
 def test_somme_et_mois():
     v = {date(2026, 10, 31): 1.0, date(2026, 11, 1): 2.0, date(2026, 11, 8): 3.5}
     assert somme(v, date(2026, 11, 1), date(2026, 12, 1)) == 5.5

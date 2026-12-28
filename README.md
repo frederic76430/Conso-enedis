@@ -24,6 +24,9 @@ aux particuliers. C'est la même passerelle que l'add-on
 - **J'injecte sur le réseau** : ajoute les capteurs d'injection (panneaux solaires).
 - **Plages d'heures creuses** : par exemple `22:00-06:00` ou `01:30-07:30; 12:30-14:30`.
   La courbe de charge par demi-heure est alors répartie entre heures pleines et heures creuses.
+  Si le changement tombe au milieu d'une demi-heure (ex. `20:36-04:36`), cette demi-heure est
+  partagée en s'aidant de la puissance juste avant et juste après : c'est une estimation, Enedis
+  ne donnant qu'un total par demi-heure.
 - **Statistiques du tableau Énergie** : écrit, heure par heure, les statistiques
   `linky:<PRM>` (consommation) et `linky_prod:<PRM>` (injection), en Wh, **avec les mêmes
   identifiants qu'ha-linky**. L'import reprend exactement là où s'arrête la dernière

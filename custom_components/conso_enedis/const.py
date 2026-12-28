@@ -7,7 +7,7 @@ MANUFACTURER = "Enedis"
 MODEL = "Compteur Linky"
 
 API_HOST = "https://conso.boris.sh"
-USER_AGENT = "ha-conso-enedis/0.2.2 (+https://github.com/frederic76430/conso-enedis)"
+USER_AGENT = "ha-conso-enedis/0.2.3 (+https://github.com/frederic76430/conso-enedis)"
 
 CONF_TOKEN = "token"
 CONF_PRM = "prm"
@@ -25,5 +25,8 @@ HEURES_RELECTURE = (7, 10, 14, 19)
 JOURS_PAR_COURBE = 7
 # Au plus 5 tranches par relecture : un mois complet au premier démarrage, puis 1 par jour.
 TRANCHES_MAX = 5
+
+# À augmenter quand le calcul HP / HC change : la répartition gardée sur disque est alors refaite.
+CALCUL_HPHC = 2
 
 STORAGE_VERSION = 1

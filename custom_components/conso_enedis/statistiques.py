@@ -26,7 +26,7 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .donnees import en_heures_creuses, tranches
+from .donnees import parts_creuses, tranches
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,12 +78,12 @@ def cout_par_heure(
     prix_hc: float,
 ) -> list[tuple[datetime, float]]:
     """Comme par_heure, mais en euros : chaque intervalle de la courbe est compté au prix
-    de sa plage (heure creuse si son début tombe dans une plage creuse)."""
+    de sa plage (partagé s'il est à cheval sur un changement HP / HC)."""
     fuseau = dt_util.get_default_time_zone()
     heures: dict[datetime, float] = {}
-    for debut, wh, _minutes in points:
+    for (debut, wh, _minutes), part_hc in zip(points, parts_creuses(points, plages), strict=True):
         heure = debut.replace(minute=0, second=0, microsecond=0, tzinfo=fuseau)
-        prix = prix_hc if en_heures_creuses(debut, plages) else prix_hp
+        prix = prix_hc * part_hc + prix_hp * (1 - part_hc)
         heures[heure] = heures.get(heure, 0.0) + wh / 1000 * prix
     return sorted(
         (h, round(v, 5)) for h, v in heures.items() if apres is None or h > apres

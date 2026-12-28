@@ -244,3 +244,18 @@ async def test_options(hass, paris):
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert etat(hass, "injection_jour").state == "2.0"
     assert float(etat(hass, "heures_creuses_jour").state) == pytest.approx(8.0)
+
+
+async def test_ancienne_repartition_recalculee(hass, paris, hass_storage):
+    """Après la mise à jour, la répartition HP / HC gardée sur disque est refaite toute seule."""
+    entry = entree({CONF_PRODUCTION: False, CONF_PLAGES_HC: "20:36-04:36"})
+    hass_storage[f"conso_enedis.{entry.entry_id}"] = {
+        "version": 1, "key": f"conso_enedis.{entry.entry_id}",
+        "data": {"conso": {"2026-11-09": 10.0}, "prod": {}, "pmax": {}, "plages": "20:36-04:36",
+                 "hphc": {"2026-11-09": {"hp": 99.0, "hc": 1.0, "minutes": 1440}},
+                 "lu_le": "2026-11-10T07:05:00+01:00"},
+    }
+    faux = FauxEnedis(date(2026, 11, 9))
+    await installer(hass, entry, faux)
+    assert float(etat(hass, "heures_pleines_jour").state) == pytest.approx(16.0)
+    assert float(etat(hass, "heures_creuses_jour").state) == pytest.approx(8.0)

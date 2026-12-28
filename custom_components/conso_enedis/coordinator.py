@@ -24,6 +24,7 @@ from .api import (
     ConsoApiClient,
 )
 from .const import (
+    CALCUL_HPHC,
     CONF_PLAGES_HC,
     CONF_PRIX_HC,
     CONF_PRIX_HP,
@@ -174,9 +175,9 @@ class ConsoEnedisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         aujourdhui = dt_util.now().date()
         hier = aujourdhui - timedelta(days=1)
-        plages_txt = self.config_entry.options.get(CONF_PLAGES_HC, "")
+        plages_txt = f"{self.config_entry.options.get(CONF_PLAGES_HC, '')}|{CALCUL_HPHC}"
 
-        # Plages HC modifiées : la répartition déjà calculée n'est plus bonne
+        # Plages HC ou calcul modifiés : la répartition déjà calculée n'est plus bonne
         if data.get("plages", "") != plages_txt:
             data["hphc"] = {}
             data["plages"] = plages_txt
